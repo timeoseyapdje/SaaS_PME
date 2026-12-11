@@ -21,7 +21,8 @@ import { formatCurrency } from "@/lib/currency";
 import { formatDate } from "@/lib/utils";
 import { Invoice, InvoiceStatus } from "@/types";
 import Link from "next/link";
-import { Eye, MoreHorizontal, CheckCircle, Send, Trash2, FileText } from "lucide-react";
+import { useState } from "react";
+import { Eye, MoreHorizontal, CheckCircle, Send, Trash2, FileText, Pencil, XCircle } from "lucide-react";
 
 interface InvoiceTableProps {
   invoices: Invoice[];
@@ -36,6 +37,8 @@ export function InvoiceTable({
   onDelete,
   loading,
 }: InvoiceTableProps) {
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
   if (loading) {
     return (
       <div className="space-y-2">
@@ -105,6 +108,24 @@ export function InvoiceTable({
               <InvoiceStatusBadge status={invoice.status} />
             </TableCell>
             <TableCell>
+              {confirmDeleteId === invoice.id && onDelete ? (
+                <div className="flex items-center gap-1 justify-end">
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="h-7 px-2"
+                    onClick={() => {
+                      setConfirmDeleteId(null);
+                      onDelete(invoice.id);
+                    }}
+                  >
+                    Oui
+                  </Button>
+                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setConfirmDeleteId(null)}>
+                    <XCircle className="w-4 h-4" />
+                  </Button>
+                </div>
+              ) : (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -121,6 +142,17 @@ export function InvoiceTable({
                       Voir détails
                     </Link>
                   </DropdownMenuItem>
+                  {invoice.status === "DRAFT" && (
+                    <DropdownMenuItem asChild>
+                      <Link
+                        href={`/invoices/${invoice.id}/edit`}
+                        className="flex items-center gap-2 cursor-pointer"
+                      >
+                        <Pencil className="w-4 h-4" />
+                        Modifier
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
                   {invoice.status === "DRAFT" && onStatusChange && (
                     <DropdownMenuItem
                       onClick={() => onStatusChange(invoice.id, "SENT")}
@@ -145,7 +177,7 @@ export function InvoiceTable({
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
-                        onClick={() => onDelete(invoice.id)}
+                        onClick={() => setConfirmDeleteId(invoice.id)}
                         className="flex items-center gap-2 cursor-pointer text-red-600"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -155,6 +187,7 @@ export function InvoiceTable({
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
+              )}
             </TableCell>
           </TableRow>
         ))}

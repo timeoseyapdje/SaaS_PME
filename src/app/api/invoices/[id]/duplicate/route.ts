@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requirePermission, isNextResponse } from "@/lib/auth-permissions";
 import { prisma } from "@/lib/prisma";
 import { checkInvoiceQuota } from "@/lib/plan-limits";
+import { nextInvoiceNumber } from "@/lib/numbering";
 
 export async function POST(
   request: Request,
@@ -25,9 +26,7 @@ export async function POST(
       return NextResponse.json({ error: "Facture non trouvée" }, { status: 404 });
     }
 
-    const count = await prisma.invoice.count({ where: { companyId } });
-    const year = new Date().getFullYear();
-    const number = `FAC-${year}-${String(count + 1).padStart(4, "0")}`;
+    const number = await nextInvoiceNumber(companyId);
 
     const dueDate = new Date();
     dueDate.setDate(dueDate.getDate() + 30);

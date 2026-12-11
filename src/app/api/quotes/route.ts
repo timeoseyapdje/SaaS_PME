@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { calculateInvoiceTotal } from "@/lib/tax";
 import { requirePermission, isNextResponse } from "@/lib/auth-permissions";
+import { nextQuoteNumber } from "@/lib/numbering";
+import { sanitizeItems, itemsSubtotal } from "@/lib/document-items";
+import { isSupportedCurrency } from "@/lib/currency";
 
 export async function GET(request: Request) {
   try {
@@ -47,24 +50,40 @@ export async function POST(request: Request) {
     const companyId = result.session.user.companyId;
 
     const body = await request.json();
-    const { clientId, validUntil, items, notes, terms, currency, applyTVA, status } = body;
+    const { clientId, validUntil, notes, terms, currency, applyTVA, status } = body;
 
-    if (!clientId || !validUntil || !items || items.length === 0) {
+    if (!clientId || !validUntil || !Array.isArray(body.items) || body.items.length === 0) {
       return NextResponse.json(
         { error: "Données manquantes: clientId, validUntil et items sont requis" },
         { status: 400 }
       );
     }
 
-    const count = await prisma.quote.count({ where: { companyId } });
-    const year = new Date().getFullYear();
-    const number = `DEV-${year}-${String(count + 1).padStart(4, "0")}`;
+    const items = sanitizeItems(body.items);
+    if (!items) {
+      return NextResponse.json(
+        { error: "Chaque ligne doit avoir une description, une quantité positive et un prix valide" },
+        { status: 400 }
+      );
+    }
+    if (Number.isNaN(new Date(validUntil).getTime())) {
+      return NextResponse.json({ error: "Date de validité invalide" }, { status: 400 });
+    }
+    if (currency !== undefined && !isSupportedCurrency(currency)) {
+      return NextResponse.json({ error: "Devise non supportée" }, { status: 400 });
+    }
+    if (status !== undefined && !["DRAFT", "SENT"].includes(status)) {
+      return NextResponse.json({ error: "Statut invalide" }, { status: 400 });
+    }
 
-    const subtotal = items.reduce(
-      (sum: number, item: { quantity: number; unitPrice: number }) =>
-        sum + item.quantity * item.unitPrice,
-      0
-    );
+    const client = await prisma.client.findFirst({ where: { id: clientId, companyId }, select: { id: true } });
+    if (!client) {
+      return NextResponse.json({ error: "Client introuvable" }, { status: 400 });
+    }
+
+    const number = await nextQuoteNumber(companyId);
+
+    const subtotal = itemsSubtotal(items);
     const { tva, total } = calculateInvoiceTotal(subtotal, applyTVA ?? true);
 
     const quote = await prisma.quote.create({
@@ -82,14 +101,12 @@ export async function POST(request: Request) {
         notes,
         terms,
         items: {
-          create: items.map(
-            (item: { description: string; quantity: number; unitPrice: number }) => ({
-              description: item.description,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              total: item.quantity * item.unitPrice,
-            })
-          ),
+          create: items.map((item) => ({
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            total: item.quantity * item.unitPrice,
+          })),
         },
       },
       include: { client: true, items: true },

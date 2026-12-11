@@ -17,7 +17,14 @@ import {
   Tag, Users, CreditCard, Settings as SettingsIcon,
 } from "lucide-react";
 import { BankAccount } from "@/types";
-import { formatCurrency } from "@/lib/currency";
+import { formatCurrency, CURRENCY_OPTIONS } from "@/lib/currency";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { DEMO_EMAIL } from "@/lib/demo";
 import { AlertTriangle } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
@@ -227,6 +234,8 @@ export default function SettingsPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState("");
+  const [companyCurrency, setCompanyCurrency] = useState("XAF");
+  const [companyError, setCompanyError] = useState("");
   const [savedCompany, setSavedCompany] = useState(false);
 
   // Password form
@@ -267,6 +276,7 @@ export default function SettingsPage() {
           setPhone(data.phone || "");
           setEmail(data.email || "");
           setWebsite(data.website || "");
+          setCompanyCurrency(data.currency || "XAF");
         }
       })
       .catch(() => {});
@@ -317,11 +327,16 @@ export default function SettingsPage() {
           phone,
           email,
           website,
+          currency: companyCurrency,
         }),
       });
       if (response.ok) {
+        setCompanyError("");
         setSavedCompany(true);
         setTimeout(() => setSavedCompany(false), 3000);
+      } else {
+        const data = await response.json().catch(() => ({}));
+        setCompanyError(data.error || "Impossible d'enregistrer les modifications");
       }
     } finally {
       setSavingCompany(false);
@@ -512,6 +527,22 @@ export default function SettingsPage() {
                         onChange={(e) => setWebsite(e.target.value)}
                       />
                     </div>
+                    <div className="space-y-2">
+                      <Label>Devise par défaut</Label>
+                      <Select value={companyCurrency} onValueChange={setCompanyCurrency}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CURRENCY_OPTIONS.map((c) => (
+                            <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Proposée par défaut sur les nouvelles factures, devis et dépenses.
+                      </p>
+                    </div>
                   </div>
                   <div className="flex items-center gap-3 pt-2">
                     <Button type="submit" disabled={savingCompany || isDemo}>
@@ -526,6 +557,9 @@ export default function SettingsPage() {
                       <span className="text-sm text-green-600">
                         Modifications enregistrées !
                       </span>
+                    )}
+                    {companyError && (
+                      <span className="text-sm text-red-600">{companyError}</span>
                     )}
                   </div>
                 </form>

@@ -29,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatDate } from "@/lib/utils";
+import { formatCurrency, convertCurrency } from "@/lib/currency";
 import { useToast } from "@/hooks/use-toast";
 import {
   Plus,
@@ -49,7 +50,7 @@ interface CreditNote {
   issuedAt: string;
   createdAt: string;
   client: { id: string; name: string } | null;
-  invoice: { id: string; number: string } | null;
+  invoice: { id: string; number: string; currency?: string } | null;
 }
 
 interface Client {
@@ -63,7 +64,7 @@ interface Invoice {
   total: number;
 }
 
-const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " XAF";
+const fmt = (n: number, currency = "XAF") => formatCurrency(n, currency);
 
 export default function CreditNotesPage() {
   const { toast } = useToast();
@@ -159,7 +160,10 @@ export default function CreditNotesPage() {
     }
   }
 
-  const totalAmount = creditNotes.reduce((s, n) => s + n.amount, 0);
+  const totalAmount = creditNotes.reduce(
+    (s, n) => s + convertCurrency(n.amount, n.invoice?.currency ?? "XAF", "XAF"),
+    0
+  );
   const applied = creditNotes.filter((n) => n.status === "APPLIED").length;
   const issued = creditNotes.filter((n) => n.status === "ISSUED").length;
 
@@ -270,7 +274,7 @@ export default function CreditNotesPage() {
                         {note.reason || "—"}
                       </TableCell>
                       <TableCell className="text-right font-semibold text-sm">
-                        {fmt(note.amount)}
+                        {fmt(note.amount, note.invoice?.currency)}
                       </TableCell>
                       <TableCell>
                         <Badge

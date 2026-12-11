@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { initiatePayOut, checkPaymentStatus } from "@/lib/getmipay";
 import { sendSubscriptionConfirmationEmail } from "@/lib/email";
 import { planForAmount } from "@/lib/plan-limits";
+import { nextInvoiceNumber } from "@/lib/numbering";
 
 const MOBILE_MONEY_METHODS: Record<string, "MTN_MONEY" | "ORANGE_MONEY"> = {
   MTN_MONEY: "MTN_MONEY",
@@ -189,9 +190,7 @@ export async function POST(req: Request) {
 
       // Auto-generate invoice when a client is linked to the payment link
       if (plTx.paymentLink.clientId) {
-        const year = new Date().getFullYear();
-        const invoiceCount = await prisma.invoice.count({ where: { companyId: company.id } });
-        const number = `FAC-${year}-${String(invoiceCount + 1).padStart(4, "0")}`;
+        const number = await nextInvoiceNumber(company.id);
         await prisma.invoice.create({
           data: {
             companyId: company.id,

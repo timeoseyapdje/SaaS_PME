@@ -80,6 +80,7 @@ Company
 | `/api/invoices/[id]` | GET, PATCH, DELETE | Détail + mise à jour (supporte `reminderSent`) |
 | `/api/invoices/mark-overdue` | POST | Passe SENT → OVERDUE si échéance dépassée |
 | `/api/invoices/[id]/duplicate` | POST | Crée un brouillon copie |
+| `/api/me/company` | GET | Devise par défaut de l'entreprise (tout utilisateur connecté) |
 | `/api/quotes` | GET, POST | Liste + création |
 | `/api/quotes/[id]` | GET, PATCH, DELETE | Détail + mise à jour |
 | `/api/quotes/[id]/convert` | POST | Convertit en facture (FAC-YYYY-XXXX) |
@@ -162,9 +163,11 @@ Si `RESEND_API_KEY` n'est pas configurée, les fonctions retournent `{ success: 
 | `/invoices` | `invoices/page.tsx` | Liste factures |
 | `/invoices/new` | `invoices/new/page.tsx` | Formulaire (InvoiceForm) |
 | `/invoices/[id]` | `invoices/[id]/page.tsx` | Détail + actions |
+| `/invoices/[id]/edit` | `invoices/[id]/edit/page.tsx` | Édition (brouillons uniquement) |
 | `/devis` | `devis/page.tsx` | Liste devis |
 | `/devis/new` | `devis/new/page.tsx` | Formulaire (QuoteForm) |
 | `/devis/[id]` | `devis/[id]/page.tsx` | Détail + actions |
+| `/devis/[id]/edit` | `devis/[id]/edit/page.tsx` | Édition (brouillon / envoyé) |
 | `/help` | `help/page.tsx` | Aide & FAQ in-app |
 | `/pay/[slug]` | `app/pay/[slug]/page.tsx` | Page publique paiement |
 
@@ -195,6 +198,16 @@ Pour ajouter un modèle :
 3. Pousser sur `main` — Vercel exécute `db push` automatiquement
 
 ---
+
+## Devises
+
+`src/lib/currency.ts` : XAF, EUR, USD, CAD. Utiliser `CURRENCY_OPTIONS` pour les sélecteurs et `isSupportedCurrency` pour valider côté API.
+Les KPI (dashboard, totaux de listes) sont convertis en XAF via `convertCurrency` avant addition.
+La devise par défaut de l'entreprise (`Company.currency`, réglable dans Paramètres) est appliquée aux nouveaux formulaires via `useDefaultCurrency`.
+
+## Numérotation
+
+Toujours `nextInvoiceNumber` / `nextQuoteNumber` / `nextDocumentNumber` (`src/lib/numbering.ts`), jamais `count() + 1` (doublons après suppression).
 
 ## Conventions
 

@@ -30,6 +30,8 @@ import {
   ChevronUp,
   LayoutTemplate,
   ReceiptText,
+  Pencil,
+  Ban,
 } from "lucide-react";
 import Link from "next/link";
 import { exportInvoicePDF } from "@/lib/export";
@@ -73,10 +75,6 @@ const RECURRENCE_LABELS: Record<string, string> = {
   YEARLY: "Annuelle",
 };
 
-function formatAmount(amount: number): string {
-  return new Intl.NumberFormat("fr-FR").format(amount) + " XAF";
-}
-
 export default function InvoiceDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -118,7 +116,7 @@ export default function InvoiceDetailPage() {
   useEffect(() => {
     if (params.id) {
       fetch(`/api/invoices/${params.id}`)
-        .then((r) => r.json())
+        .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           setInvoice(data);
           setLoading(false);
@@ -140,7 +138,8 @@ export default function InvoiceDetailPage() {
         setInvoice(updated);
         toast({ title: "Statut mis à jour" });
       } else {
-        toast({ title: "Erreur", description: "Impossible de mettre à jour le statut", variant: "destructive" });
+        const err = await response.json().catch(() => ({}));
+        toast({ title: "Erreur", description: err.error || "Impossible de mettre à jour le statut", variant: "destructive" });
       }
     } finally {
       setUpdating(false);
@@ -425,6 +424,7 @@ export default function InvoiceDetailPage() {
     );
   }
 
+  const formatAmount = (amount: number) => formatCurrency(amount, invoice.currency);
   const payments: InvoicePayment[] = invoice.payments ?? [];
   const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remaining = Math.max(0, invoice.total - totalPaid);
@@ -522,7 +522,7 @@ export default function InvoiceDetailPage() {
                       min="1"
                       step="1"
                       className="border border-border rounded-md px-2 py-1 text-sm w-28 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-                      placeholder="Montant XAF"
+                      placeholder={`Montant ${invoice.currency}`}
                       value={creditNoteAmount}
                       onChange={(e) => setCreditNoteAmount(e.target.value)}
                       autoFocus
@@ -584,6 +584,20 @@ export default function InvoiceDetailPage() {
                 </Button>
               )}
             </div>
+            {invoice.status === "DRAFT" && (
+              <Link href={`/invoices/${invoice.id}/edit`}>
+                <Button size="sm" variant="outline" disabled={updating}>
+                  <Pencil className="w-4 h-4 mr-2" />
+                  Modifier
+                </Button>
+              </Link>
+            )}
+            {(invoice.status === "SENT" || invoice.status === "OVERDUE") && (
+              <Button size="sm" variant="outline" onClick={() => updateStatus("CANCELLED")} disabled={updating}>
+                <Ban className="w-4 h-4 mr-2" />
+                Annuler
+              </Button>
+            )}
             {invoice.status === "DRAFT" && (
               <Button size="sm" variant="outline" onClick={() => updateStatus("SENT")} disabled={updating}>
                 {updating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}

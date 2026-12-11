@@ -16,9 +16,10 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
-import { formatCurrency } from "@/lib/currency";
+import { formatCurrency, CURRENCY_OPTIONS } from "@/lib/currency";
 import { CAMEROON_TAX } from "@/lib/tax";
-import { Client } from "@/types";
+import { Client, Invoice } from "@/types";
+import { useDefaultCurrency } from "@/hooks/useDefaultCurrency";
 import { Plus, Trash2, Loader2, Save, Send, BookOpen, LayoutTemplate, ChevronDown, ChevronUp, X, RefreshCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { ProductPickerDialog } from "@/components/ui/product-picker-dialog";
@@ -45,7 +46,18 @@ interface LineItem {
   unitPrice: number;
 }
 
-export function InvoiceForm() {
+function toDateInput(value: Date | string | null | undefined): string {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().split("T")[0];
+}
+
+interface InvoiceFormProps {
+  initialInvoice?: Invoice;
+}
+
+export function InvoiceForm({ initialInvoice }: InvoiceFormProps = {}) {
+  const isEdit = Boolean(initialInvoice);
   const router = useRouter();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -59,24 +71,33 @@ export function InvoiceForm() {
   const [loadingTemplates, setLoadingTemplates] = useState(false);
 
   // Advanced / recurring state
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [isRecurring, setIsRecurring] = useState(false);
-  const [recurrenceInterval, setRecurrenceInterval] = useState("MONTHLY");
+  const [showAdvanced, setShowAdvanced] = useState(Boolean(initialInvoice?.isRecurring));
+  const [isRecurring, setIsRecurring] = useState(Boolean(initialInvoice?.isRecurring));
+  const [recurrenceInterval, setRecurrenceInterval] = useState(initialInvoice?.recurrenceInterval || "MONTHLY");
 
   // Form state
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(initialInvoice?.clientId ?? "");
   const [dueDate, setDueDate] = useState(() => {
+    if (initialInvoice) return toDateInput(initialInvoice.dueDate);
     const d = new Date();
     d.setDate(d.getDate() + 30);
     return d.toISOString().split("T")[0];
   });
-  const [currency, setCurrency] = useState("XAF");
-  const [applyTVA, setApplyTVA] = useState(true);
-  const [notes, setNotes] = useState("");
-  const [terms, setTerms] = useState("");
-  const [items, setItems] = useState<LineItem[]>([
-    { description: "", quantity: 1, unitPrice: 0 },
-  ]);
+  const [currency, setCurrency] = useState(initialInvoice?.currency ?? "XAF");
+  const [applyTVA, setApplyTVA] = useState(initialInvoice?.applyTVA ?? true);
+  const [notes, setNotes] = useState(initialInvoice?.notes ?? "");
+  const [terms, setTerms] = useState(initialInvoice?.terms ?? "");
+  const [items, setItems] = useState<LineItem[]>(() =>
+    initialInvoice?.items?.length
+      ? initialInvoice.items.map((i) => ({
+          description: i.description,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice,
+        }))
+      : [{ description: "", quantity: 1, unitPrice: 0 }]
+  );
+
+  useDefaultCurrency(setCurrency, !isEdit);
 
   useEffect(() => {
     fetch("/api/clients")
@@ -148,8 +169,16 @@ export function InvoiceForm() {
       toast({ title: "Client requis", description: "Veuillez sélectionner un client", variant: "destructive" });
       return;
     }
-    if (items.some((item) => !item.description)) {
+    if (items.some((item) => !item.description.trim())) {
       toast({ title: "Description manquante", description: "Veuillez remplir la description de chaque ligne", variant: "destructive" });
+      return;
+    }
+    if (items.some((item) => !(item.quantity > 0) || item.unitPrice < 0)) {
+      toast({ title: "Ligne invalide", description: "La quantité doit être positive et le prix ne peut pas être négatif", variant: "destructive" });
+      return;
+    }
+    if (!dueDate) {
+      toast({ title: "Échéance requise", description: "Veuillez indiquer une date d'échéance", variant: "destructive" });
       return;
     }
 
@@ -166,6 +195,7 @@ export function InvoiceForm() {
         status,
       };
 
+      if (isEdit) payload.isRecurring = isRecurring;
       if (isRecurring) {
         payload.isRecurring = true;
         payload.recurrenceInterval = recurrenceInterval;
@@ -177,17 +207,19 @@ export function InvoiceForm() {
         payload.nextDueDate = nextDate.toISOString();
       }
 
-      const response = await fetch("/api/invoices", {
-        method: "POST",
+      const response = await fetch(isEdit ? `/api/invoices/${initialInvoice!.id}` : "/api/invoices", {
+        method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
       if (response.ok) {
         const invoice = await response.json();
+        if (isEdit) toast({ title: status === "DRAFT" ? "Brouillon enregistré" : "Facture enregistrée et marquée envoyée" });
         router.push(`/invoices/${invoice.id}`);
+        router.refresh();
       } else {
-        const err = await response.json();
+        const err = await response.json().catch(() => ({}));
         toast({ title: "Erreur", description: err.error || "Erreur lors de la création", variant: "destructive" });
       }
     } catch {
@@ -245,7 +277,7 @@ export function InvoiceForm() {
                         <p className="text-sm font-medium text-foreground">{template.name}</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {template.items.length} ligne{template.items.length > 1 ? "s" : ""} —{" "}
-                          {formatCurrency(sub, "XAF")}
+                          {formatCurrency(sub, currency)}
                         </p>
                       </button>
                     );
@@ -299,9 +331,9 @@ export function InvoiceForm() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="XAF">FCFA (XAF)</SelectItem>
-                <SelectItem value="EUR">Euro (EUR)</SelectItem>
-                <SelectItem value="USD">Dollar US (USD)</SelectItem>
+                {CURRENCY_OPTIONS.map((c) => (
+                  <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -557,7 +589,7 @@ export function InvoiceForm() {
           ) : (
             <Send className="w-4 h-4 mr-2" />
           )}
-          Créer et envoyer
+          {isEdit ? "Enregistrer et marquer envoyée" : "Créer et marquer envoyée"}
         </Button>
       </div>
     </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { CURRENCY_OPTIONS } from "@/lib/currency";
+import { useDefaultCurrency } from "@/hooks/useDefaultCurrency";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,6 +57,7 @@ export function ExpenseForm({ onSuccess, onCancel }: ExpenseFormProps) {
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState("XAF");
+  useDefaultCurrency(setCurrency);
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [paymentMethod, setPaymentMethod] = useState("VIREMENT");
   const [supplierId, setSupplierId] = useState("");
@@ -162,9 +165,9 @@ export function ExpenseForm({ onSuccess, onCancel }: ExpenseFormProps) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="XAF">FCFA (XAF)</SelectItem>
-              <SelectItem value="EUR">Euro (EUR)</SelectItem>
-              <SelectItem value="USD">Dollar US (USD)</SelectItem>
+              {CURRENCY_OPTIONS.map((c) => (
+                <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>

@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 import { sendInvoiceEmail } from "@/lib/email";
+import { nextDocumentNumber } from "@/lib/numbering";
 
 // Cron job: envoie des relances automatiques pour les factures en retard
 // Vercel cron: configurer dans vercel.json — appel toutes les 24h
-// GET /api/cron/send-reminders?secret=CRON_SECRET
+// GET /api/cron/send-reminders (Authorization: Bearer CRON_SECRET)
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const secret = searchParams.get("secret");
-
-  if (secret !== process.env.CRON_SECRET) {
+  if (!isAuthorizedCronRequest(request)) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }
 
@@ -93,7 +92,7 @@ export async function GET(request: Request) {
   const recurringDue = await prisma.invoice.findMany({
     where: {
       isRecurring: true,
-      status: "PAID",
+      status: { in: ["SENT", "OVERDUE", "PAID"] },
       nextDueDate: { lte: now },
     },
     include: { items: true, client: true },
@@ -116,9 +115,7 @@ export async function GET(request: Request) {
         continue;
       }
 
-      const year = nextIssue.getFullYear();
-      const count = await prisma.invoice.count({ where: { companyId: inv.companyId } });
-      const newNumber = `FAC-${year}-${String(count + 1).padStart(4, "0")}`;
+      const newNumber = await nextDocumentNumber("invoice", inv.companyId, "FAC", nextIssue);
 
       await prisma.invoice.create({
         data: {
@@ -150,10 +147,10 @@ export async function GET(request: Request) {
         },
       });
 
-      // Mettre à jour la prochaine échéance sur la facture source
+      // The new invoice now carries the recurrence; leaving it on the source would duplicate every cycle
       await prisma.invoice.update({
         where: { id: inv.id },
-        data: { nextDueDate: nextDue },
+        data: { isRecurring: false, nextDueDate: null },
       });
 
       recurringGenerated++;

@@ -1,6 +1,6 @@
 /**
  * Currency utilities for Cameroonian SME Finance App
- * Supports XAF (FCFA), EUR, USD
+ * Supports XAF (FCFA), EUR, USD, CAD
  */
 
 export const CURRENCIES = {
@@ -25,7 +25,20 @@ export const CURRENCIES = {
     locale: "en-US",
     decimals: 2,
   },
+  CAD: {
+    code: "CAD",
+    symbol: "$ CA",
+    name: "Dollar canadien",
+    locale: "fr-CA",
+    decimals: 2,
+  },
 };
+
+export type CurrencyCode = keyof typeof CURRENCIES;
+
+export function isSupportedCurrency(code: unknown): code is CurrencyCode {
+  return typeof code === "string" && code in CURRENCIES;
+}
 
 // Default exchange rates (fallback when API not available)
 // Rates relative to XAF
@@ -33,6 +46,7 @@ export const DEFAULT_RATES: Record<string, number> = {
   XAF: 1,
   EUR: 655.957, // 1 EUR = 655.957 XAF (fixed rate - CFA franc pegged to Euro)
   USD: 615.0, // Approximate rate
+  CAD: 450.0, // Approximate rate
 };
 
 /**
@@ -80,6 +94,15 @@ export function formatCurrency(
     return formatted.replace(/[\u00A0\u202F\u2009]/g, " ") + " FCFA";
   }
 
+  if (currencyCode === "CAD") {
+    // Explicit "$ CA" so it can't be confused with USD on the same document
+    const formatted = new Intl.NumberFormat("fr-CA", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+    return formatted.replace(/[\u00A0\u202F\u2009]/g, " ") + " $ CA";
+  }
+
   const formatted = new Intl.NumberFormat(currency.locale, {
     style: "currency",
     currency: currency.code,
@@ -108,6 +131,8 @@ export function formatWithSymbol(
     return `${formatted} FCFA`;
   } else if (currencyCode === "EUR") {
     return `${formatted} €`;
+  } else if (currencyCode === "CAD") {
+    return `${formatted} $ CA`;
   } else {
     return `$${formatted}`;
   }
@@ -134,13 +159,14 @@ export function getCurrencyInfo(code: string) {
  */
 export function formatCompact(amount: number, currency: string = "XAF"): string {
   const absAmount = Math.abs(amount);
+  const suffix = CURRENCIES[currency as CurrencyCode]?.symbol ?? currency;
 
   if (absAmount >= 1_000_000_000) {
-    return `${(amount / 1_000_000_000).toFixed(1)}G FCFA`;
+    return `${(amount / 1_000_000_000).toFixed(1)}G ${suffix}`;
   } else if (absAmount >= 1_000_000) {
-    return `${(amount / 1_000_000).toFixed(1)}M FCFA`;
+    return `${(amount / 1_000_000).toFixed(1)}M ${suffix}`;
   } else if (absAmount >= 1_000) {
-    return `${(amount / 1_000).toFixed(0)}K FCFA`;
+    return `${(amount / 1_000).toFixed(0)}K ${suffix}`;
   }
 
   return formatCurrency(amount, currency);
@@ -152,3 +178,10 @@ export function formatCompact(amount: number, currency: string = "XAF"): string 
 export const CURRENCY_CODES = Object.keys(CURRENCIES) as Array<
   keyof typeof CURRENCIES
 >;
+
+export const CURRENCY_OPTIONS: Array<{ value: CurrencyCode; label: string }> = [
+  { value: "XAF", label: "FCFA (XAF)" },
+  { value: "EUR", label: "Euro (EUR)" },
+  { value: "USD", label: "Dollar US (USD)" },
+  { value: "CAD", label: "Dollar canadien (CAD)" },
+];

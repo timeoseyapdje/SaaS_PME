@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission, isNextResponse } from "@/lib/auth-permissions";
+import { convertCurrency } from "@/lib/currency";
+
+type CurrencyGroup = { currency: string; _sum: Record<string, number | null> };
+
+// KPIs are reported in XAF: amounts stored in other currencies must be converted before summing
+function sumInXAF(groups: CurrencyGroup[], field: string): number {
+  return groups.reduce((sum, g) => sum + convertCurrency(g._sum[field] || 0, g.currency, "XAF"), 0);
+}
 
 export async function GET() {
   try {
@@ -33,32 +41,39 @@ export async function GET() {
       activeProductsCount,
       pendingOrdersCount,
     ] = await Promise.all([
-      prisma.invoice.aggregate({
+      prisma.invoice.groupBy({
+        by: ["currency"],
         where: { companyId, status: "PAID", paidAt: { gte: startOfMonth } },
         _sum: { total: true },
       }),
-      prisma.revenue.aggregate({
+      prisma.revenue.groupBy({
+        by: ["currency"],
         where: { companyId, date: { gte: startOfMonth } },
         _sum: { amount: true },
       }),
-      prisma.expense.aggregate({
+      prisma.expense.groupBy({
+        by: ["currency"],
         where: { companyId, date: { gte: startOfMonth } },
         _sum: { amount: true },
       }),
-      prisma.invoice.aggregate({
+      prisma.invoice.groupBy({
+        by: ["currency"],
         where: { companyId, status: "PAID", paidAt: { gte: lastMonthStart, lte: lastMonthEnd } },
         _sum: { total: true },
       }),
-      prisma.revenue.aggregate({
+      prisma.revenue.groupBy({
+        by: ["currency"],
         where: { companyId, date: { gte: lastMonthStart, lte: lastMonthEnd } },
         _sum: { amount: true },
       }),
-      prisma.expense.aggregate({
+      prisma.expense.groupBy({
+        by: ["currency"],
         where: { companyId, date: { gte: lastMonthStart, lte: lastMonthEnd } },
         _sum: { amount: true },
       }),
       prisma.bankAccount.findMany({ where: { companyId } }),
-      prisma.invoice.aggregate({
+      prisma.invoice.groupBy({
+        by: ["currency"],
         where: { companyId, status: { in: ["SENT", "OVERDUE"] } },
         _sum: { total: true },
       }),
@@ -82,17 +97,17 @@ export async function GET() {
       // Fetch all paid invoices in the 6-month range in one query
       prisma.invoice.findMany({
         where: { companyId, status: "PAID", paidAt: { gte: sixMonthsAgo } },
-        select: { paidAt: true, total: true },
+        select: { paidAt: true, total: true, currency: true },
       }),
       // Fetch all revenues in the 6-month range in one query
       prisma.revenue.findMany({
         where: { companyId, date: { gte: sixMonthsAgo } },
-        select: { date: true, amount: true },
+        select: { date: true, amount: true, currency: true },
       }),
       // Fetch all expenses in the 6-month range in one query
       prisma.expense.findMany({
         where: { companyId, date: { gte: sixMonthsAgo } },
-        select: { date: true, amount: true },
+        select: { date: true, amount: true, currency: true },
       }),
       // Low stock candidates (stock <= 20, filter by threshold in JS)
       prisma.product.findMany({
@@ -107,11 +122,14 @@ export async function GET() {
       prisma.order.count({ where: { companyId, status: { in: ["PENDING", "CONFIRMED", "PROCESSING"] } } }).catch(() => 0),
     ]);
 
-    const currentRevenue = (invoiceRevenue._sum.total || 0) + (revenues._sum.amount || 0);
-    const currentExpenses = expenses._sum.amount || 0;
-    const lastRevenue = (lastMonthInvoices._sum.total || 0) + (lastMonthRevenues._sum.amount || 0);
-    const lastExpenses = lastMonthExpenses._sum.amount || 0;
-    const totalTreasury = bankAccounts.reduce((sum, acc) => sum + acc.balance, 0);
+    const currentRevenue = sumInXAF(invoiceRevenue, "total") + sumInXAF(revenues, "amount");
+    const currentExpenses = sumInXAF(expenses, "amount");
+    const lastRevenue = sumInXAF(lastMonthInvoices, "total") + sumInXAF(lastMonthRevenues, "amount");
+    const lastExpenses = sumInXAF(lastMonthExpenses, "amount");
+    const totalTreasury = bankAccounts.reduce(
+      (sum, acc) => sum + convertCurrency(acc.balance, acc.currency, "XAF"),
+      0
+    );
 
     // Build chart data by grouping in memory instead of 18 sequential queries
     const chartData = [];
@@ -122,15 +140,15 @@ export async function GET() {
 
       const monthInvoiceRevenue = allPaidInvoices
         .filter((inv) => inv.paidAt && inv.paidAt >= monthStart && inv.paidAt <= monthEnd)
-        .reduce((sum, inv) => sum + inv.total, 0);
+        .reduce((sum, inv) => sum + convertCurrency(inv.total, inv.currency, "XAF"), 0);
 
       const monthRevenue = allRevenues
         .filter((rev) => new Date(rev.date) >= monthStart && new Date(rev.date) <= monthEnd)
-        .reduce((sum, rev) => sum + rev.amount, 0);
+        .reduce((sum, rev) => sum + convertCurrency(rev.amount, rev.currency, "XAF"), 0);
 
       const monthExpense = allExpenses
         .filter((exp) => new Date(exp.date) >= monthStart && new Date(exp.date) <= monthEnd)
-        .reduce((sum, exp) => sum + exp.amount, 0);
+        .reduce((sum, exp) => sum + convertCurrency(exp.amount, exp.currency, "XAF"), 0);
 
       chartData.push({
         month: monthName,
@@ -151,7 +169,7 @@ export async function GET() {
           last: lastRevenue - lastExpenses,
         },
         treasury: totalTreasury,
-        pendingInvoices: pendingAmount._sum.total || 0,
+        pendingInvoices: sumInXAF(pendingAmount, "total"),
         pendingCount: invoiceCounts.find((c) => c.status === "SENT")?._count.status || 0,
         activeProducts: activeProductsCount,
         pendingOrders: pendingOrdersCount,
