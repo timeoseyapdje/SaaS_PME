@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requirePermission, isNextResponse } from "@/lib/auth-permissions";
 import { prisma } from "@/lib/prisma";
 import { checkInvoiceQuota } from "@/lib/plan-limits";
+import { nextInvoiceNumber } from "@/lib/numbering";
 
 export async function POST(
   request: Request,
@@ -34,9 +35,7 @@ export async function POST(
       ? new Date(body.dueDate)
       : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-    const count = await prisma.invoice.count({ where: { companyId } });
-    const year = new Date().getFullYear();
-    const invoiceNumber = `FAC-${year}-${String(count + 1).padStart(4, "0")}`;
+    const invoiceNumber = await nextInvoiceNumber(companyId);
 
     const invoice = await prisma.invoice.create({
       data: {

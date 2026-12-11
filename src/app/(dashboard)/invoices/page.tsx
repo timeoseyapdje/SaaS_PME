@@ -16,7 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import Link from "next/link";
 import { Plus, Search, Download, AlertTriangle } from "lucide-react";
 import { Invoice, InvoiceStatus } from "@/types";
-import { formatCurrency } from "@/lib/currency";
+import { formatCurrency, convertCurrency } from "@/lib/currency";
 import { exportToExcel, exportToCSV, formatInvoicesForExport } from "@/lib/export";
 import {
   DropdownMenu,
@@ -56,16 +56,28 @@ export default function InvoicesPage() {
   }, [fetchInvoices]);
 
   async function handleStatusChange(id: string, status: InvoiceStatus) {
-    await fetch(`/api/invoices/${id}`, {
+    const res = await fetch(`/api/invoices/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
+    if (res.ok) {
+      toast({ title: "Statut mis à jour" });
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast({ title: "Erreur", description: err.error || "Impossible de mettre à jour le statut", variant: "destructive" });
+    }
     fetchInvoices();
   }
 
   async function handleDelete(id: string) {
-    await fetch(`/api/invoices/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/invoices/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      toast({ title: "Facture supprimée" });
+    } else {
+      const err = await res.json().catch(() => ({}));
+      toast({ title: "Erreur", description: err.error || "Impossible de supprimer", variant: "destructive" });
+    }
     fetchInvoices();
   }
 
@@ -86,18 +98,19 @@ export default function InvoicesPage() {
   }
 
   // Stats
+  const inXAF = (i: Invoice) => convertCurrency(i.total, i.currency, "XAF");
   const stats = {
     total: invoices.length,
     paid: invoices.filter((i) => i.status === "PAID").length,
     pending: invoices.filter((i) => i.status === "SENT").length,
     overdue: invoices.filter((i) => i.status === "OVERDUE").length,
-    totalAmount: invoices.reduce((sum, i) => sum + i.total, 0),
+    totalAmount: invoices.filter((i) => i.status !== "CANCELLED").reduce((sum, i) => sum + inXAF(i), 0),
     paidAmount: invoices
       .filter((i) => i.status === "PAID")
-      .reduce((sum, i) => sum + i.total, 0),
+      .reduce((sum, i) => sum + inXAF(i), 0),
     pendingAmount: invoices
       .filter((i) => ["SENT", "OVERDUE"].includes(i.status))
-      .reduce((sum, i) => sum + i.total, 0),
+      .reduce((sum, i) => sum + inXAF(i), 0),
   };
 
   return (

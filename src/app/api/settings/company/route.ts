@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requirePermission, isNextResponse } from "@/lib/auth-permissions";
 import { prisma } from "@/lib/prisma";
 import { isDemoAccount } from "@/lib/demo";
+import { isSupportedCurrency } from "@/lib/currency";
 
 export async function GET() {
   try {
@@ -42,7 +43,12 @@ export async function PATCH(request: Request) {
       phone,
       email,
       website,
+      currency,
     } = body;
+
+    if (currency !== undefined && !isSupportedCurrency(currency)) {
+      return NextResponse.json({ error: "Devise non supportée" }, { status: 400 });
+    }
 
     const company = await prisma.company.update({
       where: { id: companyId },
@@ -56,6 +62,7 @@ export async function PATCH(request: Request) {
         phone,
         email,
         website,
+        ...(currency ? { currency } : {}),
       },
     });
 

@@ -16,9 +16,10 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
-import { formatCurrency } from "@/lib/currency";
+import { formatCurrency, CURRENCY_OPTIONS } from "@/lib/currency";
 import { CAMEROON_TAX } from "@/lib/tax";
-import { Client } from "@/types";
+import { Client, Quote } from "@/types";
+import { useDefaultCurrency } from "@/hooks/useDefaultCurrency";
 import { Plus, Trash2, Loader2, Save, Send, BookOpen, LayoutTemplate, ChevronDown, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { ProductPickerDialog } from "@/components/ui/product-picker-dialog";
@@ -45,7 +46,18 @@ interface LineItem {
   unitPrice: number;
 }
 
-export function QuoteForm() {
+function toDateInput(value: Date | string | null | undefined): string {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().split("T")[0];
+}
+
+interface QuoteFormProps {
+  initialQuote?: Quote;
+}
+
+export function QuoteForm({ initialQuote }: QuoteFormProps = {}) {
+  const isEdit = Boolean(initialQuote);
   const router = useRouter();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -59,17 +71,24 @@ export function QuoteForm() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
 
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(initialQuote?.clientId ?? "");
   const [validUntil, setValidUntil] = useState(() => {
+    if (initialQuote) return toDateInput(initialQuote.validUntil);
     const d = new Date();
     d.setDate(d.getDate() + 30);
     return d.toISOString().split("T")[0];
   });
-  const [currency, setCurrency] = useState("XAF");
-  const [applyTVA, setApplyTVA] = useState(true);
-  const [notes, setNotes] = useState("");
-  const [terms, setTerms] = useState("");
-  const [items, setItems] = useState<LineItem[]>([{ description: "", quantity: 1, unitPrice: 0 }]);
+  const [currency, setCurrency] = useState(initialQuote?.currency ?? "XAF");
+  const [applyTVA, setApplyTVA] = useState(initialQuote?.applyTVA ?? true);
+  const [notes, setNotes] = useState(initialQuote?.notes ?? "");
+  const [terms, setTerms] = useState(initialQuote?.terms ?? "");
+  const [items, setItems] = useState<LineItem[]>(() =>
+    initialQuote?.items?.length
+      ? initialQuote.items.map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice }))
+      : [{ description: "", quantity: 1, unitPrice: 0 }]
+  );
+
+  useDefaultCurrency(setCurrency, !isEdit);
 
   useEffect(() => {
     fetch("/api/clients")
@@ -135,24 +154,34 @@ export function QuoteForm() {
       toast({ title: "Client requis", description: "Veuillez sélectionner un client", variant: "destructive" });
       return;
     }
-    if (items.some((item) => !item.description)) {
+    if (items.some((item) => !item.description.trim())) {
       toast({ title: "Description manquante", description: "Veuillez remplir la description de chaque ligne", variant: "destructive" });
+      return;
+    }
+    if (items.some((item) => !(item.quantity > 0) || item.unitPrice < 0)) {
+      toast({ title: "Ligne invalide", description: "La quantité doit être positive et le prix ne peut pas être négatif", variant: "destructive" });
+      return;
+    }
+    if (!validUntil) {
+      toast({ title: "Validité requise", description: "Veuillez indiquer une date de validité", variant: "destructive" });
       return;
     }
 
     setLoading(true);
     try {
-      const response = await fetch("/api/quotes", {
-        method: "POST",
+      const response = await fetch(isEdit ? `/api/quotes/${initialQuote!.id}` : "/api/quotes", {
+        method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clientId, validUntil, currency, applyTVA, notes, terms, items, status }),
       });
 
       if (response.ok) {
         const quote = await response.json();
+        if (isEdit) toast({ title: "Devis enregistré" });
         router.push(`/devis/${quote.id}`);
+        router.refresh();
       } else {
-        const err = await response.json();
+        const err = await response.json().catch(() => ({}));
         toast({ title: "Erreur", description: err.error || "Erreur lors de la création", variant: "destructive" });
       }
     } catch {
@@ -210,7 +239,7 @@ export function QuoteForm() {
                         <p className="text-sm font-medium text-foreground">{template.name}</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {template.items.length} ligne{template.items.length > 1 ? "s" : ""} —{" "}
-                          {formatCurrency(sub, "XAF")}
+                          {formatCurrency(sub, currency)}
                         </p>
                       </button>
                     );
@@ -258,9 +287,9 @@ export function QuoteForm() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="XAF">FCFA (XAF)</SelectItem>
-                <SelectItem value="EUR">Euro (EUR)</SelectItem>
-                <SelectItem value="USD">Dollar US (USD)</SelectItem>
+                {CURRENCY_OPTIONS.map((c) => (
+                  <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -408,13 +437,15 @@ export function QuoteForm() {
         <Button variant="outline" onClick={() => router.back()} disabled={loading}>
           Annuler
         </Button>
-        <Button variant="outline" onClick={() => handleSubmit("DRAFT")} disabled={loading}>
-          {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-          Enregistrer brouillon
-        </Button>
+        {(!isEdit || initialQuote?.status === "DRAFT") && (
+          <Button variant="outline" onClick={() => handleSubmit("DRAFT")} disabled={loading}>
+            {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            Enregistrer brouillon
+          </Button>
+        )}
         <Button onClick={() => handleSubmit("SENT")} disabled={loading}>
           {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
-          Créer et envoyer
+          {!isEdit ? "Créer et marquer envoyé" : initialQuote?.status === "SENT" ? "Enregistrer" : "Enregistrer et marquer envoyé"}
         </Button>
       </div>
     </div>

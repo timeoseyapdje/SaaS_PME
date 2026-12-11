@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { calculateInvoiceTotal } from "@/lib/tax";
 import { requirePermission, isNextResponse } from "@/lib/auth-permissions";
+import { nextDocumentNumber } from "@/lib/numbering";
 
 export async function GET(request: Request) {
   try {
@@ -69,9 +70,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const count = await prisma.purchaseOrder.count({ where: { companyId } });
-    const year = new Date().getFullYear();
-    const number = `BC-${year}-${String(count + 1).padStart(4, "0")}`;
+    const number = await nextDocumentNumber("purchaseOrder", companyId, "BC");
 
     const totalHT = items.reduce(
       (sum: number, item: { quantity: number; unitPrice: number }) =>

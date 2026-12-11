@@ -25,6 +25,7 @@ import {
   MessageCircle,
   Mail,
   PenLine,
+  Pencil,
   Copy,
   Check,
 } from "lucide-react";
@@ -65,7 +66,7 @@ export default function QuoteDetailPage() {
 
   useEffect(() => {
     fetch(`/api/quotes/${id}`)
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         setQuote(data);
         setLoading(false);
@@ -107,7 +108,8 @@ export default function QuoteDetailPage() {
       setQuote(updated);
       toast({ title: "Statut mis à jour" });
     } else {
-      toast({ title: "Erreur", description: "Impossible de mettre à jour", variant: "destructive" });
+      const err = await res.json().catch(() => ({}));
+      toast({ title: "Erreur", description: err.error || "Impossible de mettre à jour", variant: "destructive" });
     }
     setActionLoading(false);
   }
@@ -286,6 +288,15 @@ export default function QuoteDetailPage() {
             <span className={`text-xs font-semibold px-3 py-1.5 rounded-full ${STATUS_COLORS[quote.status as QuoteStatus]}`}>
               {STATUS_LABELS[quote.status as QuoteStatus]}
             </span>
+
+            {(quote.status === "DRAFT" || quote.status === "SENT") && (
+              <Link href={`/devis/${quote.id}/edit`}>
+                <Button size="sm" variant="outline" disabled={actionLoading}>
+                  <Pencil className="w-4 h-4 mr-2" />
+                  Modifier
+                </Button>
+              </Link>
+            )}
 
             {quote.status === "DRAFT" && (
               <Button

@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { formatCurrency } from "@/lib/currency";
 
 function getResendClient() {
   const apiKey = process.env.RESEND_API_KEY;
@@ -138,8 +139,8 @@ export async function sendInvoiceEmail({
       <tr>
         <td style="padding: 10px; border-bottom: 1px solid #27272a; color: #d4d4d8; font-size: 14px;">${item.description}</td>
         <td style="padding: 10px; border-bottom: 1px solid #27272a; color: #a1a1aa; text-align: center; font-size: 14px;">${item.quantity}</td>
-        <td style="padding: 10px; border-bottom: 1px solid #27272a; color: #a1a1aa; text-align: right; font-size: 14px;">${item.unitPrice.toLocaleString()} ${currency}</td>
-        <td style="padding: 10px; border-bottom: 1px solid #27272a; color: white; text-align: right; font-weight: 600; font-size: 14px;">${item.total.toLocaleString()} ${currency}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #27272a; color: #a1a1aa; text-align: right; font-size: 14px;">${formatCurrency(item.unitPrice, currency)}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #27272a; color: white; text-align: right; font-weight: 600; font-size: 14px;">${formatCurrency(item.total, currency)}</td>
       </tr>`
     )
     .join("");
@@ -171,7 +172,7 @@ export async function sendInvoiceEmail({
         <div style="background: #18181b; border-radius: 12px; padding: 20px; margin: 0 0 24px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="color: #71717a; font-size: 14px;">Total TTC</span>
-            <span style="color: #10b981; font-weight: 700; font-size: 24px;">${amount.toLocaleString()} ${currency}</span>
+            <span style="color: #10b981; font-weight: 700; font-size: 24px;">${formatCurrency(amount, currency)}</span>
           </div>
           <div style="margin-top: 8px;">
             <span style="color: #71717a; font-size: 13px;">Echeance : </span>
@@ -346,7 +347,7 @@ export async function sendPaymentRequestNotification({
         <div style="background: #18181b; border-radius: 12px; padding: 20px; margin: 0 0 24px;">
           <table style="width: 100%; border-collapse: collapse;">
             <tr><td style="padding: 8px 0; color: #71717a; font-size: 14px;">Client</td><td style="padding: 8px 0; text-align: right; color: white;">${payerName || "Anonyme"}</td></tr>
-            <tr><td style="padding: 8px 0; color: #71717a; font-size: 14px;">Montant</td><td style="padding: 8px 0; text-align: right; color: #10b981; font-weight: 700; font-size: 18px;">${amount.toLocaleString()} ${currency}</td></tr>
+            <tr><td style="padding: 8px 0; color: #71717a; font-size: 14px;">Montant</td><td style="padding: 8px 0; text-align: right; color: #10b981; font-weight: 700; font-size: 18px;">${formatCurrency(amount, currency)}</td></tr>
             <tr><td style="padding: 8px 0; color: #71717a; font-size: 14px;">Méthode</td><td style="padding: 8px 0; text-align: right; color: white;">${methodLabels[paymentMethod] || paymentMethod}</td></tr>
           </table>
         </div>
@@ -366,7 +367,7 @@ export async function sendPaymentRequestNotification({
   try {
     const resend = getResendClient();
     if (!resend) return { success: false };
-    const { error } = await resend.emails.send({ from: FROM_EMAIL, to, subject: `Nouvelle demande de paiement — ${amount.toLocaleString()} ${currency}`, html });
+    const { error } = await resend.emails.send({ from: FROM_EMAIL, to, subject: `Nouvelle demande de paiement — ${formatCurrency(amount, currency)}`, html });
     if (error) { console.error("Payment request email error:", error); return { success: false }; }
     return { success: true };
   } catch (err) { console.error("Payment request email exception:", err); return { success: false }; }
@@ -407,7 +408,7 @@ export async function sendPaymentConfirmedEmail({
         <p style="margin: 0 0 24px; font-size: 15px;">Bonjour <strong style="color: white;">${payerName}</strong>, votre paiement pour <strong style="color: white;">${linkTitle}</strong> a été confirmé par ${companyName}.</p>
         <div style="background: #18181b; border-radius: 12px; padding: 20px; margin: 0 auto 24px; max-width: 300px; text-align: left;">
           <table style="width: 100%; border-collapse: collapse;">
-            <tr><td style="padding: 8px 0; color: #71717a; font-size: 14px;">Montant</td><td style="padding: 8px 0; text-align: right; color: #10b981; font-weight: 700; font-size: 18px;">${amount.toLocaleString()} ${currency}</td></tr>
+            <tr><td style="padding: 8px 0; color: #71717a; font-size: 14px;">Montant</td><td style="padding: 8px 0; text-align: right; color: #10b981; font-weight: 700; font-size: 18px;">${formatCurrency(amount, currency)}</td></tr>
             <tr><td style="padding: 8px 0; color: #71717a; font-size: 14px;">Méthode</td><td style="padding: 8px 0; text-align: right; color: white;">${methodLabels[paymentMethod] || paymentMethod}</td></tr>
           </table>
         </div>
@@ -422,7 +423,7 @@ export async function sendPaymentConfirmedEmail({
   try {
     const resend = getResendClient();
     if (!resend) return { success: false };
-    const { error } = await resend.emails.send({ from: FROM_EMAIL, to, subject: `Paiement confirmé — ${amount.toLocaleString()} ${currency} · ${companyName}`, html });
+    const { error } = await resend.emails.send({ from: FROM_EMAIL, to, subject: `Paiement confirmé — ${formatCurrency(amount, currency)} · ${companyName}`, html });
     if (error) { console.error("Payment confirmed email error:", error); return { success: false }; }
     return { success: true };
   } catch (err) { console.error("Payment confirmed email exception:", err); return { success: false }; }
@@ -458,8 +459,8 @@ export async function sendQuoteEmail({
       <tr>
         <td style="padding: 10px; border-bottom: 1px solid #27272a; color: #d4d4d8; font-size: 14px;">${item.description}</td>
         <td style="padding: 10px; border-bottom: 1px solid #27272a; color: #a1a1aa; text-align: center; font-size: 14px;">${item.quantity}</td>
-        <td style="padding: 10px; border-bottom: 1px solid #27272a; color: #a1a1aa; text-align: right; font-size: 14px;">${item.unitPrice.toLocaleString()} ${currency}</td>
-        <td style="padding: 10px; border-bottom: 1px solid #27272a; color: white; text-align: right; font-weight: 600; font-size: 14px;">${item.total.toLocaleString()} ${currency}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #27272a; color: #a1a1aa; text-align: right; font-size: 14px;">${formatCurrency(item.unitPrice, currency)}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #27272a; color: white; text-align: right; font-weight: 600; font-size: 14px;">${formatCurrency(item.total, currency)}</td>
       </tr>`
     )
     .join("");
@@ -487,7 +488,7 @@ export async function sendQuoteEmail({
         <div style="background: #18181b; border-radius: 12px; padding: 20px; margin: 0 0 24px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="color: #71717a; font-size: 14px;">Total TTC</span>
-            <span style="color: #3b82f6; font-weight: 700; font-size: 24px;">${amount.toLocaleString()} ${currency}</span>
+            <span style="color: #3b82f6; font-weight: 700; font-size: 24px;">${formatCurrency(amount, currency)}</span>
           </div>
           <div style="margin-top: 8px;">
             <span style="color: #71717a; font-size: 13px;">Valable jusqu'au : </span>

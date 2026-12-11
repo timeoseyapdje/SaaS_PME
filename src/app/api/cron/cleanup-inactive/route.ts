@@ -1,14 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 // Cette route peut être appelée par un cron Vercel ou manuellement
 // Supprime les comptes VIEWER inactifs depuis plus de 6 mois
 export async function GET(request: Request) {
-  // Vérifier le secret pour sécuriser le cron
-  const { searchParams } = new URL(request.url);
-  const secret = searchParams.get("secret");
-
-  if (secret !== process.env.CRON_SECRET) {
+  if (!isAuthorizedCronRequest(request)) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }
 

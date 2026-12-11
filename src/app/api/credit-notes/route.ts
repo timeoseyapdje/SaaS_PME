@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       },
       include: {
         client: { select: { id: true, name: true } },
-        invoice: { select: { id: true, number: true } },
+        invoice: { select: { id: true, number: true, currency: true } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
       },
       include: {
         client: { select: { id: true, name: true } },
-        invoice: { select: { id: true, number: true } },
+        invoice: { select: { id: true, number: true, currency: true } },
       },
     });
 
