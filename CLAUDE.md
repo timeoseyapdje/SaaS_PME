@@ -80,6 +80,7 @@ Company
 | `/api/invoices/[id]` | GET, PATCH, DELETE | Détail + mise à jour (supporte `reminderSent`) |
 | `/api/invoices/mark-overdue` | POST | Passe SENT → OVERDUE si échéance dépassée |
 | `/api/invoices/[id]/duplicate` | POST | Crée un brouillon copie |
+| `/api/currency/rates` | GET | Taux du jour en XAF par unité (open.er-api.com, cache 6 h, repli sur `DEFAULT_RATES`, EUR fixé à 655,957) |
 | `/api/me/company` | GET | Devise par défaut de l'entreprise (tout utilisateur connecté) |
 | `/api/quotes` | GET, POST | Liste + création |
 | `/api/quotes/[id]` | GET, PATCH, DELETE | Détail + mise à jour |
@@ -168,6 +169,7 @@ Si `RESEND_API_KEY` n'est pas configurée, les fonctions retournent `{ success: 
 | `/devis/new` | `devis/new/page.tsx` | Formulaire (QuoteForm) |
 | `/devis/[id]` | `devis/[id]/page.tsx` | Détail + actions |
 | `/devis/[id]/edit` | `devis/[id]/edit/page.tsx` | Édition (brouillon / envoyé) |
+| `/convertisseur` | `convertisseur/page.tsx` | Convertisseur de devises (tous les utilisateurs) |
 | `/help` | `help/page.tsx` | Aide & FAQ in-app |
 | `/pay/[slug]` | `app/pay/[slug]/page.tsx` | Page publique paiement |
 
