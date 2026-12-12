@@ -89,6 +89,7 @@ const navigation: NavItem[] = [
     children: [
       { name: "Dépenses & Recettes", href: "/expenses" },
       { name: "Trésorerie", href: "/treasury" },
+      { name: "Convertisseur", href: "/convertisseur" },
     ],
   },
   {
@@ -154,7 +155,7 @@ export function Sidebar() {
       if (item.name === "Produits & Services") return canAny("products");
       if (item.name === "Ventes") return canAny("orders") || canAny("payment_links");
       if (item.name === "Facturation") return canAny("invoices") || canAny("quotes");
-      if (item.name === "Finances") return canAny("expenses") || canAny("treasury");
+      if (item.name === "Finances") return true;
       if (item.name === "Rapports") return canAny("reports");
       if (item.name === "Contacts") return canAny("clients") || canAny("suppliers") || canAny("expenses");
       if (item.name === "Équipe") return canAny("team");
@@ -163,7 +164,21 @@ export function Sidebar() {
       return true;
     });
 
-    const visible = permFiltered.filter(
+    // The converter is open to everyone, so Finances is always shown but keeps only the pages the user may open
+    const childFiltered = permFiltered.map((item) =>
+      item.name === "Finances" && item.children
+        ? {
+            ...item,
+            children: item.children.filter(
+              (child) =>
+                (child.href !== "/expenses" || canAny("expenses")) &&
+                (child.href !== "/treasury" || canAny("treasury"))
+            ),
+          }
+        : item
+    );
+
+    const visible = childFiltered.filter(
       (item) => !config.hiddenSections.includes(item.name)
     );
 
